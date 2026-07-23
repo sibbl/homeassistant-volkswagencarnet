@@ -267,8 +267,18 @@ class CariadBffClient:
                 payload = await self._json(response)
                 self._raise_attestation(response, payload)
                 if response.status >= 400:
+                    error = payload.get("error") if isinstance(payload, dict) else None
+                    description = (
+                        payload.get("error_description")
+                        if isinstance(payload, dict)
+                        else None
+                    )
+                    safe_detail = "; ".join(
+                        str(value)[:240] for value in (error, description) if value
+                    )
+                    detail = f": {safe_detail}" if safe_detail else ""
                     raise VolkswagenAuthError(
-                        f"Volkswagen token exchange failed (HTTP {response.status})"
+                        f"Volkswagen token exchange failed (HTTP {response.status}){detail}"
                     )
         except ClientError:
             raise VolkswagenNetworkError("Could not reach Volkswagen login") from None
