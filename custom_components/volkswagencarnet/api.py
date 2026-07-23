@@ -200,20 +200,6 @@ class CariadBffClient:
         if not code:
             raise VolkswagenAuthError("The callback URL contains no authorization code")
 
-        # IdentityKit wraps the one-time OAuth code in a signed JWT callback value.
-        # The token endpoint expects the inner opaque `code` claim, not the JWT.
-        try:
-            parts = code.split(".")
-            if len(parts) == 3:
-                payload_part = parts[1] + "=" * (-len(parts[1]) % 4)
-                payload = json.loads(base64.urlsafe_b64decode(payload_part))
-                inner_code = payload.get("code")
-                if payload.get("jtt") == "authorization_code" and isinstance(
-                    inner_code, str
-                ):
-                    return inner_code
-        except (ValueError, TypeError, json.JSONDecodeError):
-            pass
         return code
 
     async def exchange_code(self, code: str) -> dict[str, Any]:

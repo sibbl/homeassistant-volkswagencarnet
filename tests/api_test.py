@@ -107,25 +107,6 @@ async def test_oauth_url_code_and_token_exchange():
     }
 
 
-def test_identitykit_jwt_callback_extracts_inner_code():
-    payload = (
-        base64.urlsafe_b64encode(
-            json.dumps(
-                {"jtt": "authorization_code", "code": "inner-auth-code"}
-            ).encode()
-        )
-        .decode()
-        .rstrip("=")
-    )
-    wrapped = f"header.{payload}.signature"
-    assert (
-        CariadBffClient.authorization_code(
-            f"weconnect://authenticated?code={wrapped}&state=expected", "expected"
-        )
-        == "inner-auth-code"
-    )
-
-
 def test_oauth_state_is_validated():
     with pytest.raises(VolkswagenAuthError):
         CariadBffClient.authorization_code(
