@@ -1,6 +1,5 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 ![Version](https://img.shields.io/github/v/release/robinostlund/homeassistant-volkswagencarnet)
-![PyPi](https://img.shields.io/pypi/v/volkswagencarnet?label=latest%20pypi)
 ![Downloads](https://img.shields.io/github/downloads/robinostlund/homeassistant-volkswagencarnet/total)
 ![CodeStyle](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)
 ![Known Vulnerabilities](https://snyk.io/test/github/robinostlund/homeassistant-volkswagencarnet/badge.svg)
@@ -10,7 +9,8 @@
 
 # Volkswagen Connect - An Home Assistant custom component to interact with the VW Connect service. (EU ONLY)
 
-# !!! Integration Currently Unavailable/Broken - Please read https://github.com/robinostlund/homeassistant-volkswagencarnet/issues/989
+This branch uses Volkswagen's current CARIAD BFF vehicle API and its documented
+OAuth authorization-code flow.
 
 ## Support the Project
 
@@ -49,27 +49,50 @@ HACS will track updates automatically, making it easy to upgrade this component 
 - Restart Home Assistant.
 - In the Home Assistant UI, go to **Settings → Integrations**, click **+ Add Integration**, and search for **Volkswagen Connect**.
 
-Note that only the packaged releases (zip file) have the dependencies configured so that Home Assistant can find them automatically, but if you use the source code or git branch, you need to manually install the correct versions of all dependencies also using something like `pip install -r requirements.txt`.
+The CARIAD client is included in this integration; no separate
+`volkswagencarnet` Python package is required.
 
 </details>
 
 ## Configuration
 * Restart Home Assistant
-* Add and configure the component via the UI: Configuration > Integrations > search for "Volkswagen Connect" and follow the wizard to configure (use your Volkswagen Connect credentials)
+* Add and configure the component via the UI: Configuration > Integrations > search for "Volkswagen Connect" and follow the authorization wizard.
 * All available features of your car should be added automatically after you have selected the VIN
 
 ### Configuration flow settings
 * Name your car - Enter a custom name, defaults to VIN (Optional)
-* Username/Password - Volkswagen Connect (Required)
+* Username/Password - retained in the first form for familiar password-manager UX. They are not sent to Volkswagen or stored by the integration. Sign-in happens on Volkswagen's own authorization page.
 * Region - The country where the car was sold (Required)
 * Mutable - If enabled you can interact with the car, if disabled only data from the car will be presented (Optional)
 * S-PIN - Required for some specific options such as lock/unlock (Optional)
 * Distance unit conversion - Select if you wish to use "Scandinavian mile (mil)" or Imperial Miles (mi) instead of km (Optional, default is km)
 * Sensors update interval (min) - Set how often data is fetched from your vehicle (default: 5 minutes, range: 0-60). Lower values provide more frequent updates but use more API calls. Set to 0 to disable automatic updates (manual refresh only). You can also adjust this per vehicle after setup using the "Scan Interval" number entity.
 
+### Volkswagen authorization
+
+The Volkswagen app client redirects to `weconnect://authenticated`. Home
+Assistant cannot register that mobile-app scheme, and the server is not known
+to accept a Home Assistant callback URI. The setup flow therefore displays the
+Volkswagen authorization link and asks you to paste the complete final
+`weconnect://authenticated?...` address from the browser address bar. The flow
+validates its `state` value before exchanging the short-lived code.
+
+No Android attestation is generated or emulated. If Volkswagen remotely
+requires Play Integrity, setup reports that restriction explicitly. In that
+case the non-attested flow cannot be completed by this integration.
+
+Existing entries are migrated in place and keep their vehicle selection,
+resource options, names, entity unique IDs, S-PIN, conversion, and scan
+interval. Because passwords cannot be converted into OAuth tokens, an existing
+entry needs a one-time reconnect after upgrading.
+
 ![image](https://raw.githubusercontent.com/robinostlund/homeassistant-volkswagencarnet/master/resources/integration_config.png)
 
-> **Note:** The Volkswagen API has a connection limit of **480 calls per day** (approximately one call every 3 minutes). The default update interval of **5 minutes** in this integration will use 288 calls per day, leaving only **192 calls** available for other applications, such as the official VW app — which may not be sufficient. If you plan to use the VW app alongside this integration, it is recommended to **increase the update interval to 10 minutes**. You can adjust this by going to the integration in Home Assistant, selecting **Configure**, and then modifying the **Sensors update interval (minutes)**.
+> **Note:** Volkswagen can throttle BFF requests. Reads advertise a minimum
+> 30-second poll rate, and a `429 Retry-After` response is honored across later
+> requests. The default five-minute Home Assistant interval is deliberately
+> conservative; a ten-minute interval is still recommended when the official
+> app is used heavily.
 
 ## Having Issues with This Component?
 

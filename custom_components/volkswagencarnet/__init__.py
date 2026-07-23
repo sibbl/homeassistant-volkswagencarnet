@@ -8,10 +8,8 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_NAME,
-    CONF_PASSWORD,
     CONF_RESOURCES,
     CONF_SCAN_INTERVAL,
-    CONF_USERNAME,
     EVENT_HOMEASSISTANT_STOP,
     STATE_UNKNOWN,
 )
@@ -20,15 +18,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.icon import icon_for_battery_level
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
+    UpdateFailed,
 )
 
 # pylint: disable=no-name-in-module,hass-relative-import
-from volkswagencarnet.vw_connection import Connection
-from volkswagencarnet.vw_dashboard import (
+from .vehicle import Connection
+from .vehicle import (
     BinarySensor,
     DoorLock,
     Instrument,
@@ -39,8 +38,8 @@ from volkswagencarnet.vw_dashboard import (
     Sensor,
     Switch,
     TrunkLock,
+    Vehicle,
 )
-from volkswagencarnet.vw_vehicle import Vehicle
 
 from .const import (
     COMPONENTS,
@@ -49,9 +48,9 @@ from .const import (
     CONF_IMPERIAL_UNITS,
     CONF_MUTABLE,
     CONF_NO_CONVERSION,
-    CONF_REGION,
     CONF_SCANDINAVIAN_MILES,
     CONF_SPIN,
+    CONF_TOKENS,
     CONF_VEHICLE,
     DATA,
     DEFAULT_UPDATE_INTERVAL,
@@ -65,6 +64,7 @@ from .services import (
     SchedulerService,
     SERVICE_UPDATE_SCHEDULE_SCHEMA,
 )
+from .api import VolkswagenAuthError, VolkswagenError
 from .util import get_convert_conf
 
 _LOGGER = logging.getLogger(__name__)
@@ -81,23 +81,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     scan_interval_conf = entry.options.get(
         CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_UPDATE_INTERVAL)
     )
-    update_interval = timedelta(minutes=scan_interval_conf)
+    update_interval = timedelta(minutes=scan_interval_conf) if scan_interval_conf else None
 
     coordinator = VolkswagenCoordinator(hass, entry, update_interval)
     coordinator.async_add_listener(coordinator.async_update_listener)
 
-    # Sync volkswagencarnet library log level with integration log level
-    volkswagencarnet_logger = logging.getLogger("volkswagencarnet")
-    if _LOGGER.isEnabledFor(logging.DEBUG):
-        volkswagencarnet_logger.setLevel(logging.DEBUG)
-        _LOGGER.debug("Enabled DEBUG logging for volkswagencarnet library")
-    else:
-        volkswagencarnet_logger.setLevel(logging.INFO)
-
-    if not await coordinator.async_login():
-        _LOGGER.warning("Failed to login, triggering reauth")
-        entry.async_start_reauth(hass)
-        return False
+    await coordinator.async_login()
 
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_logout)
 
@@ -117,9 +106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     for instrument in (instr for instr in instruments if instr.component in COMPONENTS):
         # Add resource if enabled or new
-        if is_enabled(instrument.slug_attr) or (
-            is_new(instrument.slug_attr) and not entry.pref_disable_new_entities
-        ):
+        if is_enabled(instrument.slug_attr) or (is_new(instrument.slug_attr) and not entry.pref_disable_new_entities):
             data.instruments.add(instrument)
 
     hass.data[DOMAIN][entry.entry_id] = {
@@ -191,7 +178,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # 1 -> 2: Move resources from data -> options
     if version == 1:
         default_convert_conf = get_convert_conf(entry)
-        version = entry.version = 2
+        version = 2
         options = dict(entry.options)
         data = dict(entry.data)
 
@@ -199,16 +186,24 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         options[CONF_CONVERT] = options.get(CONF_CONVERT, default_convert_conf)
         data.pop(CONF_RESOURCES, None)
 
-        hass.config_entries.async_update_entry(entry, data=data, options=options)
+        hass.config_entries.async_update_entry(entry, data=data, options=options, version=version)
 
     # 2 -> 3: Fix empty "convert" option
     if version == 2:
-        version = entry.version = 3
+        version = 3
         options = dict(entry.options)
         options.pop(CONF_CONVERT, None)
         data = dict(entry.data)
 
-        hass.config_entries.async_update_entry(entry, data=data, options=options)
+        hass.config_entries.async_update_entry(entry, data=data, options=options, version=version)
+
+    # 3 -> 4: the BFF uses OAuth tokens. Old credentials cannot be exchanged
+    # silently, so retain the entry and let setup initiate the reauth flow.
+    if version == 3:
+        version = 4
+        data = dict(entry.data)
+        data.pop("password", None)
+        hass.config_entries.async_update_entry(entry, data=data, version=version)
 
     _LOGGER.info("Migration to config version %s successful", version)
     return True
@@ -284,9 +279,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 class VolkswagenData:
     """Hold component state."""
 
-    def __init__(
-        self, config: dict[str, Any], coordinator: "VolkswagenCoordinator | None" = None
-    ) -> None:
+    def __init__(self, config: dict[str, Any], coordinator: "VolkswagenCoordinator | None" = None) -> None:
         """Initialize the component state."""
         self.vehicles: set[Vehicle] = set()
         self.instruments: set[Instrument] = set()
@@ -296,25 +289,19 @@ class VolkswagenData:
 
     def instrument(self, vin: str, component: str, attr: str) -> Instrument:
         """Return corresponding instrument."""
-        instruments = (
-            self.coordinator.data if self.coordinator is not None else self.instruments
-        )
+        instruments = self.coordinator.data if self.coordinator is not None else self.instruments
 
         instrument = next(
             (
                 instr
                 for instr in instruments
-                if instr.vehicle.vin == vin
-                and instr.component == component
-                and instr.attr == attr
+                if instr.vehicle.vin == vin and instr.component == component and instr.attr == attr
             ),
             None,
         )
 
         if instrument is None:
-            raise ValueError(
-                f"Instrument not found; component: {component}, attribute: {attr}, vin: {vin}"
-            )
+            raise ValueError(f"Instrument not found; component: {component}, attribute: {attr}, vin: {vin}")
 
         return instrument
 
@@ -405,9 +392,7 @@ class VolkswagenEntity(CoordinatorEntity, RestoreEntity):
             return
 
         state_changed = str(self.state or STATE_UNKNOWN) != str(prev.state)
-        time_changed = str(prev.attributes.get("last_updated", None)) != str(
-            backend_refresh_time
-        )
+        time_changed = str(prev.attributes.get("last_updated", None)) != str(backend_refresh_time)
 
         # Check if custom attributes changed
         # Exclude system attributes that HA adds automatically
@@ -423,9 +408,7 @@ class VolkswagenEntity(CoordinatorEntity, RestoreEntity):
         }
         current_attrs = self.extra_state_attributes or {}
         prev_attrs = {k: v for k, v in prev.attributes.items() if k not in system_attrs}
-        current_attrs_compare = {
-            k: v for k, v in current_attrs.items() if k not in system_attrs
-        }
+        current_attrs_compare = {k: v for k, v in current_attrs.items() if k not in system_attrs}
         attributes_changed = current_attrs_compare != prev_attrs
 
         if time_changed or state_changed or attributes_changed:
@@ -457,31 +440,14 @@ class VolkswagenEntity(CoordinatorEntity, RestoreEntity):
         self.restored_state = await self.async_get_last_state()
 
         if self.coordinator is not None:
-            self.async_on_remove(
-                self.coordinator.async_add_listener(self.async_write_ha_state)
-            )
+            self.async_on_remove(self.coordinator.async_add_listener(self.async_write_ha_state))
         else:
-            self.async_on_remove(
-                async_dispatcher_connect(
-                    self.hass, SIGNAL_STATE_UPDATED, self.async_write_ha_state
-                )
-            )
+            self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_STATE_UPDATED, self.async_write_ha_state))
 
     @property
     def instrument(
         self,
-    ) -> (
-        BinarySensor
-        | Climate
-        | DoorLock
-        | Position
-        | Select
-        | Sensor
-        | Switch
-        | TrunkLock
-        | Number
-        | Instrument
-    ):
+    ) -> BinarySensor | Climate | DoorLock | Position | Select | Sensor | Switch | TrunkLock | Number | Instrument:
         """Return corresponding instrument."""
         return self.data.instrument(self.vin, self.component, self.attribute)
 
@@ -562,6 +528,7 @@ class VolkswagenEntity(CoordinatorEntity, RestoreEntity):
                 super().available
                 and self.coordinator.last_update_success
                 and self.instrument is not None
+                and getattr(self.instrument, "is_supported", True)
             )
         except ValueError:
             # Instrument not found (disabled or not supported)
@@ -584,7 +551,10 @@ class VolkswagenCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from the API."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, update_interval: timedelta
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        update_interval: timedelta | None,
     ) -> None:
         """Initialize the coordinator."""
         self.vin = entry.data[CONF_VEHICLE].upper()
@@ -593,12 +563,17 @@ class VolkswagenCoordinator(DataUpdateCoordinator):
         self.vehicle: Vehicle | None = None
         self.connection = Connection(
             session=async_get_clientsession(hass),
-            username=self.entry.data[CONF_USERNAME],
-            password=self.entry.data[CONF_PASSWORD],
-            country=self.entry.options.get(CONF_REGION, self.entry.data[CONF_REGION]),
+            tokens=self.entry.data.get(CONF_TOKENS),
+            language=getattr(hass.config, "language", None) or "de-DE",
+            spin=self.entry.data.get(CONF_SPIN, ""),
+            token_callback=self._async_store_tokens,
         )
 
         super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=update_interval)
+
+    async def _async_store_tokens(self, tokens: dict[str, Any]) -> None:
+        """Persist rotated tokens without ever logging their contents."""
+        self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, CONF_TOKENS: tokens})
 
     def async_update_listener(self) -> None:
         """Listen for update events."""
@@ -606,39 +581,38 @@ class VolkswagenCoordinator(DataUpdateCoordinator):
         if self.data:
             for instrument in self.data:
                 if hasattr(instrument, "attr") and instrument.attr == "scan_interval":
-                    current_minutes = int(self.update_interval.total_seconds() / 60)
+                    current_minutes = (
+                        int(self.update_interval.total_seconds() / 60) if self.update_interval is not None else 0
+                    )
                     instrument._current_interval = current_minutes
                     break
 
         _LOGGER.debug(
-            "Async update finished for %s (%s). Next update in %s",
-            self.vin,
+            "Async update finished for %s. Next update in %s",
             self.name,
             self.update_interval,
         )
 
     async def _async_update_data(self) -> list[Instrument]:
         """Update data via library."""
-        vehicle = await self.update()
-
-        if vehicle is None:
-            self.entry.async_start_reauth(self.hass)
-            raise ConfigEntryAuthFailed(
-                "Failed to update Volkswagen Connect. Need to accept EULA? "
-                "Try logging in to the portal: https://www.myvolkswagen.net/"
-            )
+        try:
+            vehicle = await self.update()
+        except VolkswagenAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except VolkswagenError as err:
+            raise UpdateFailed(str(err)) from err
 
         self.vehicle = vehicle
 
-        convert_conf = self.entry.options.get(
-            CONF_CONVERT, self.entry.data.get(CONF_CONVERT, CONF_NO_CONVERSION)
-        )
+        convert_conf = self.entry.options.get(CONF_CONVERT, self.entry.data.get(CONF_CONVERT, CONF_NO_CONVERSION))
 
         dashboard = vehicle.dashboard(
             mutable=self.entry.data.get(CONF_MUTABLE),
             spin=self.entry.data.get(CONF_SPIN),
             miles=convert_conf == CONF_IMPERIAL_UNITS,
             scandinavian_miles=convert_conf == CONF_SCANDINAVIAN_MILES,
+            include=self.entry.options.get(CONF_RESOURCES, ()),
+            names=self.entry.options.get(CONF_AVAILABLE_RESOURCES, {}),
         )
 
         return dashboard.instruments
@@ -660,47 +634,30 @@ class VolkswagenCoordinator(DataUpdateCoordinator):
 
     async def async_login(self) -> bool:
         """Login to Volkswagen Connect."""
-        if self.connection.logged_in:
-            _LOGGER.debug("Already logged in")
-            return True
-
         try:
-            await self.connection.doLogin(3)
-        except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOGGER.error("Login failed: %s", err)
-            return False
+            logged_in = await self.connection.doLogin(3)
+        except VolkswagenAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except VolkswagenError as err:
+            raise ConfigEntryNotReady(str(err)) from err
 
-        if not self.connection.logged_in:
-            _LOGGER.warning(
-                "Could not login to Volkswagen Connect. "
-                "Please check your credentials and verify that the service is working. "
-                "You may need to accept the EULA at https://www.myvolkswagen.net/"
-            )
-            return False
+        if not logged_in or not self.connection.logged_in:
+            raise ConfigEntryAuthFailed("Volkswagen OAuth authorization is required; reconnect the integration")
 
         _LOGGER.debug("Successfully logged in to Volkswagen Connect")
         return True
 
-    async def update(self) -> Vehicle | None:
+    async def update(self) -> Vehicle:
         """Update status from Volkswagen Connect."""
-        try:
-            # Update only this specific vehicle, not all vehicles in the account
-            if self.vehicle is None:
-                # First time - get vehicle object
-                for vehicle in self.connection.vehicles:
-                    if vehicle.vin.upper() == self.vin:
-                        self.vehicle = vehicle
-                        break
+        # Update only this specific vehicle, not all vehicles in the account.
+        if self.vehicle is None:
+            for vehicle in self.connection.vehicles:
+                if vehicle.vin.upper() == self.vin:
+                    self.vehicle = vehicle
+                    break
 
-            if self.vehicle is None:
-                _LOGGER.warning("Vehicle with VIN %s not found in connection", self.vin)
-                return None
+        if self.vehicle is None:
+            raise VolkswagenError("Configured vehicle was not found in the garage")
 
-            # Update only this vehicle
-            await self.vehicle.update()
-
-            _LOGGER.debug("Updated data for VIN %s", self.vin)
-            return self.vehicle
-        except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOGGER.error("Error during update for VIN %s: %s", self.vin, err)
-            return None
+        await self.vehicle.update()
+        return self.vehicle

@@ -12,9 +12,7 @@ from .const import DATA, DATA_KEY, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
-async def async_setup_platform(
-    hass: HomeAssistant, config, async_add_entities, discovery_info=None
-):
+async def async_setup_platform(hass: HomeAssistant, config, async_add_entities, discovery_info=None):
     """Set up the volkswagen switch platform."""
     if discovery_info is None:
         return
@@ -25,9 +23,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_devices):
     """Add configured devices for this entity."""
     data = hass.data[DOMAIN][entry.entry_id][DATA]
     coordinator = data.coordinator
-    async_setup_platform_entities(
-        hass, entry, coordinator, data, "switch", VolkswagenSwitch, async_add_devices
-    )
+    async_setup_platform_entities(hass, entry, coordinator, data, "switch", VolkswagenSwitch, async_add_devices)
     return True
 
 

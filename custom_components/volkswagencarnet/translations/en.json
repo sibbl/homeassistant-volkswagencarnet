@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Volkswagen Connect Configuration",
-        "description": "Fill in Volkswagen Connect information\n\nS-PIN is required for some specific options such as lock/unlock and combustion engine heating start/stop",
+        "description": "Configure the vehicle, then sign in on Volkswagen's authorization page. Username and password remain for familiar setup/password-manager UX but are not sent or stored by this integration. S-PIN is required for some controls.",
         "data": {
           "username": "Email",
           "password": "Password",
@@ -15,6 +15,13 @@
           "debug": "Enable full debug logs from API (requires debug logging enabled in config)",
           "convert": "Select if you want to make any distance unit conversions",
           "scan_interval": "Sensors update interval (minutes)"
+        }
+      },
+      "authorize": {
+        "title": "Authorize with Volkswagen",
+        "description": "Open this link and complete Volkswagen sign-in:\n\n{authorization_url}\n\nThe final handoff may show a browser error because `weconnect://` belongs to the Volkswagen app. Copy the complete address beginning `weconnect://authenticated` and paste it below.",
+        "data": {
+          "callback_url": "Complete callback URL"
         }
       },
       "select_vehicle": {
@@ -32,19 +39,22 @@
         }
       },
       "reauth_confirm": {
+        "title": "Reconnect Volkswagen",
+        "description": "Open this link and complete Volkswagen sign-in:\n\n{authorization_url}\n\nCopy the complete final `weconnect://authenticated` address and paste it below.",
         "data": {
-          "description": "Re-authenticate with your Volkswagen Connect account. Make sure to accept any new EULA in the Volkswagen Connect portal before proceeding.",
-          "email": "Email",
-          "password": "Password"
+          "callback_url": "Complete callback URL"
         }
       }
     },
     "abort": {
       "already_configured": "Car with this VIN is already configured",
-      "reauth_successful": "Re-authentication was successful"
+      "reauth_successful": "Re-authentication was successful",
+      "no_vehicles": "Volkswagen returned no vehicles for this account."
     },
     "error": {
-      "cannot_connect": "Could not login to Volkswagen Connect, please check your credentials and verify that the service is working. This can be caused by an update to terms and conditions, try logging in using the app or Volkswagen Connect portal.",
+      "cannot_connect": "Could not reach Volkswagen Connect. Verify service availability and try again.",
+      "invalid_auth": "The authorization callback was invalid, expired, or did not match this setup attempt.",
+      "attestation_required": "Volkswagen requires Android Play Integrity attestation. Home Assistant cannot emulate it; use the official app or contact Volkswagen about non-attested OAuth access.",
       "cannot_update": "Could not query update from Volkswagen Connect",
       "unknown": "An unknown error occurred"
     },

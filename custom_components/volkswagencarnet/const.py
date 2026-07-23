@@ -16,6 +16,8 @@ CONF_NO_CONVERSION = "no_conversion"
 CONF_CONVERT = "convert"
 CONF_VEHICLE = "vehicle"
 CONF_AVAILABLE_RESOURCES = "available_resources"
+CONF_TOKENS = "tokens"
+CONF_CALLBACK_URL = "callback_url"
 
 UPDATE_CALLBACK = "update_callback"
 DATA = "data"

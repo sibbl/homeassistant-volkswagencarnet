@@ -6,8 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 
-# pylint: disable=no-name-in-module,hass-relative-import
-from volkswagencarnet.vw_vehicle import Vehicle
+from .vehicle import Vehicle
 
 from .const import CONF_NO_CONVERSION, CONF_SCANDINAVIAN_MILES, DATA, DOMAIN
 from .error import ServiceError
@@ -25,29 +24,21 @@ def get_convert_conf(entry: ConfigEntry) -> str | None:
     """
     return (
         CONF_SCANDINAVIAN_MILES
-        if entry.options.get(
-            CONF_SCANDINAVIAN_MILES, entry.data.get(CONF_SCANDINAVIAN_MILES, False)
-        )
+        if entry.options.get(CONF_SCANDINAVIAN_MILES, entry.data.get(CONF_SCANDINAVIAN_MILES, False))
         else CONF_NO_CONVERSION
     )
 
 
-async def get_coordinator_by_device_id(
-    hass: HomeAssistant, device_id: str
-) -> "VolkswagenCoordinator":
+async def get_coordinator_by_device_id(hass: HomeAssistant, device_id: str) -> "VolkswagenCoordinator":
     """Get the ConfigEntry."""
     registry: DeviceRegistry = dr.async_get(hass)
     dev_entry: DeviceEntry = registry.async_get(device_id)
 
-    config_entry = hass.config_entries.async_get_entry(
-        list(dev_entry.config_entries)[0]
-    )
+    config_entry = hass.config_entries.async_get_entry(list(dev_entry.config_entries)[0])
     return await get_coordinator(hass, config_entry)
 
 
-async def get_coordinator(
-    hass: HomeAssistant, config_entry: ConfigEntry
-) -> "VolkswagenCoordinator":
+async def get_coordinator(hass: HomeAssistant, config_entry: ConfigEntry) -> "VolkswagenCoordinator":
     """Get the VolkswagenCoordinator."""
     if config_entry.domain != DOMAIN:
         raise ServiceError("Integration domain mismatch")
@@ -67,7 +58,6 @@ async def get_coordinator(
 def get_vehicle(coordinator) -> Vehicle:
     """Find requested vehicle."""
     # find VIN
-    _LOGGER.debug("Found VIN %s", coordinator.vin)
     # parse service call
 
     v: Vehicle | None = None

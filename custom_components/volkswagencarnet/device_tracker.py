@@ -30,9 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_devices):
     return True
 
 
-async def async_setup_scanner(
-    hass: HomeAssistant, config, async_see, discovery_info=None
-):
+async def async_setup_scanner(hass: HomeAssistant, config, async_see, discovery_info=None):
     """Set up the Volkswagen tracker."""
     if discovery_info is None:
         return
@@ -73,9 +71,7 @@ class VolkswagenDeviceTracker(VolkswagenEntity, TrackerEntity):
         try:
             return self.instrument.state[0]
         except (TypeError, IndexError):
-            _LOGGER.warning(
-                "Invalid state for %s: %s", self.instrument.attr, self.instrument.state
-            )
+            _LOGGER.warning("Invalid state for %s: %s", self.instrument.attr, self.instrument.state)
             return None
 
     @property
@@ -84,7 +80,5 @@ class VolkswagenDeviceTracker(VolkswagenEntity, TrackerEntity):
         try:
             return self.instrument.state[1]
         except (TypeError, IndexError):
-            _LOGGER.warning(
-                "Invalid state for %s: %s", self.instrument.attr, self.instrument.state
-            )
+            _LOGGER.warning("Invalid state for %s: %s", self.instrument.attr, self.instrument.state)
             return None

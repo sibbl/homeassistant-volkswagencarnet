@@ -1,0 +1,35 @@
+{
+  "data": {
+    "charging": {
+      "batteryStatus": {
+        "currentSOC_pct": 73,
+        "cruisingRangeElectric_km": 284,
+        "carCapturedTimestamp": "2026-07-23T08:42:11Z"
+      },
+      "chargingStatus": {
+        "chargingState": "charging",
+        "chargePower_kW": 10.8,
+        "remainingChargingTimeToComplete_min": 94
+      },
+      "plugStatus": {
+        "plugConnectionState": "connected",
+        "externalPower": "active"
+      },
+      "chargingSettings": {
+        "targetSOC_pct": 80
+      }
+    },
+    "climatisation": {
+      "climatisationStatus": {
+        "climatisationState": "heating",
+        "remainingClimatisationTime_min": 18
+      },
+      "climatisationSettings": {
+        "targetTemperature": 21.5,
+        "targetTemperatureUnit": "celsius",
+        "climatisationWithoutExternalPower": true
+      }
+    }
+  },
+  "error": null
+}

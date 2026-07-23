@@ -27,9 +27,7 @@ async def async_setup_entry(hass, entry, async_add_devices):
     """Perform climate device setup."""
     data = hass.data[DOMAIN][entry.entry_id][DATA]
     coordinator = data.coordinator
-    async_setup_platform_entities(
-        hass, entry, coordinator, data, "climate", VolkswagenClimate, async_add_devices
-    )
+    async_setup_platform_entities(hass, entry, coordinator, data, "climate", VolkswagenClimate, async_add_devices)
     return True
 
 
@@ -39,9 +37,7 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE
-        | ClimateEntityFeature.TURN_OFF
-        | ClimateEntityFeature.TURN_ON
+        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.TURN_OFF | ClimateEntityFeature.TURN_ON
     )
     _attr_hvac_modes = [HVACMode.HEAT_COOL, HVACMode.OFF]
     _attr_min_temp = 15.5
@@ -69,11 +65,7 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
     @property
     def available(self) -> bool:
         """Return if entity is available."""
-        return (
-            super().available
-            and self.coordinator.last_update_success
-            and self.instrument is not None
-        )
+        return super().available and self.coordinator.last_update_success and self.instrument is not None
 
     @property
     def target_temperature(self) -> float | None:
@@ -124,15 +116,11 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
 
         # Add climatisation without external power status
         if vehicle.is_climatisation_without_external_power_supported:
-            attrs["climatisation_without_external_power"] = (
-                vehicle.climatisation_without_external_power
-            )
+            attrs["climatisation_without_external_power"] = vehicle.climatisation_without_external_power
 
         # Add remaining climatisation time (for electric climatisation)
         if vehicle.is_electric_remaining_climatisation_time_supported:
-            attrs["remaining_time_minutes"] = (
-                vehicle.electric_remaining_climatisation_time
-            )
+            attrs["remaining_time_minutes"] = vehicle.electric_remaining_climatisation_time
 
         # Add window heating status
         if vehicle.is_window_heater_supported:
@@ -144,9 +132,7 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
 
         # Add auxiliary remaining time (for combustion/auxiliary climatisation)
         if vehicle.is_auxiliary_remaining_climatisation_time_supported:
-            attrs["auxiliary_remaining_time_minutes"] = (
-                vehicle.auxiliary_remaining_climatisation_time
-            )
+            attrs["auxiliary_remaining_time_minutes"] = vehicle.auxiliary_remaining_climatisation_time
 
         return attrs
 
@@ -179,10 +165,9 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
 
         try:
             _LOGGER.debug(
-                "Setting temperature to %s°C for %s (VIN: %s)",
+                "Setting temperature to %s°C for %s",
                 temperature,
                 self.name,
-                self.vin,
             )
             await self.instrument.set_temperature(temperature)
 
@@ -207,10 +192,9 @@ class VolkswagenClimate(VolkswagenEntity, ClimateEntity):
         """Set new target hvac mode."""
         try:
             _LOGGER.debug(
-                "Setting HVAC mode to %s for %s (VIN: %s)",
+                "Setting HVAC mode to %s for %s",
                 hvac_mode,
                 self.name,
-                self.vin,
             )
 
             if hvac_mode == HVACMode.OFF:

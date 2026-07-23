@@ -1,0 +1,58 @@
+{
+  "charging": {
+    "batteryStatus": {
+      "currentSOC_pct": 73,
+      "cruisingRangeElectric_km": 284,
+      "carCapturedTimestamp": "2026-07-23T08:42:11Z",
+      "navigationTargetSOC_pct": 80,
+      "temperatureHvBattery_K": 297.15
+    },
+    "chargingStatus": {
+      "chargingState": "charging",
+      "chargePower_kW": 10.8,
+      "chargeRate_kmph": 61,
+      "remainingChargingTimeToComplete_min": 94,
+      "maxChargePowerCurrent_kW": 11
+    },
+    "plugStatus": {
+      "plugConnectionState": "connected",
+      "plugLockState": "locked",
+      "externalPower": "active",
+      "ledColor": "green"
+    },
+    "chargingSettings": {
+      "maxChargeCurrentAC": "maximum",
+      "maxChargeCurrentAC_A": 16,
+      "autoUnlockPlugWhenChargedAC": true,
+      "targetSOC_pct": 80
+    }
+  },
+  "climatisation": {
+    "climatisationStatus": {
+      "climatisationState": "heating",
+      "carCapturedTimestamp": "2026-07-23T08:42:10Z",
+      "remainingClimatisationTime_min": 18
+    },
+    "climatisationSettings": {
+      "targetTemperature_C": 21.5,
+      "targetTemperatureUnit": "celsius",
+      "climatisationWithoutExternalPower": true,
+      "windowHeatingEnabled": false
+    }
+  },
+  "fuelStatus": {
+    "currentFuelLevel_pct": 42,
+    "rangeLiquidFuel_km": 318,
+    "rangeTotal_km": 602
+  },
+  "measurements": {
+    "odometer_km": 45678,
+    "temperatureOutside_K": 293.15,
+    "carCapturedTimestamp": "2026-07-23T08:42:09Z"
+  },
+  "readiness": {
+    "readinessStatus": {
+      "connectionState": "online"
+    }
+  }
+}

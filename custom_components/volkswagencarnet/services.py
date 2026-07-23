@@ -23,9 +23,7 @@ SERVICE_UPDATE_SCHEDULE_SCHEMA = vol.Schema(
         vol.Required("timer_id"): vol.In([1, 2, 3]),
         vol.Required("vehicle_series"): vol.In(["Legacy", "ID. Series"]),
         vol.Required("timer_type"): vol.In(["Departure Timer", "AC Departure Timer"]),
-        vol.Optional("charging_profile"): vol.All(
-            cv.positive_int, vol.Range(min_included=1, max_included=10)
-        ),
+        vol.Optional("charging_profile"): vol.All(cv.positive_int, vol.Range(min_included=1, max_included=10)),
         vol.Optional("enabled"): vol.All(cv.boolean),
         vol.Optional("charging"): vol.All(cv.boolean),
         vol.Optional("climatisation"): vol.All(cv.boolean),
@@ -67,15 +65,11 @@ class SchedulerService:
         try:
             timer_id = int(service_call.data.get("timer_id", -1))
             if timer_id not in [1, 2, 3]:
-                raise HomeAssistantError(
-                    f"Invalid timer_id: {timer_id}. Must be 1, 2, or 3"
-                )
+                raise HomeAssistantError(f"Invalid timer_id: {timer_id}. Must be 1, 2, or 3")
 
             vehicle_series = service_call.data.get("vehicle_series", None)
             if vehicle_series not in ["Legacy", "ID. Series"]:
-                raise HomeAssistantError(
-                    f"Invalid vehicle_series: {vehicle_series}. Must be 'Legacy' or 'ID. Series'"
-                )
+                raise HomeAssistantError(f"Invalid vehicle_series: {vehicle_series}. Must be 'Legacy' or 'ID. Series'")
 
             timer_type = service_call.data.get("timer_type", None)
             if timer_type not in ["Departure Timer", "AC Departure Timer"]:
@@ -83,9 +77,7 @@ class SchedulerService:
                     f"Invalid timer_type: {timer_type}. Must be 'Departure Timer' or 'AC Departure Timer'"
                 )
 
-            coordinator = await get_coordinator_by_device_id(
-                self.hass, service_call.data.get("device_id")
-            )
+            coordinator = await get_coordinator_by_device_id(self.hass, service_call.data.get("device_id"))
 
             # Access the already-loaded vehicle directly from coordinator
             if coordinator.vehicle is None:
@@ -109,31 +101,21 @@ class SchedulerService:
             departure_time = service_call.data.get("departure_time", None)
             departure_datetime = service_call.data.get("departure_datetime", None)
             weekdays = service_call.data.get("weekdays", None)
-            preferred_charging_times_enabled = service_call.data.get(
-                "preferred_charging_times_enabled", None
-            )
-            preferred_charging_times_start_time = service_call.data.get(
-                "preferred_charging_times_start_time", None
-            )
-            preferred_charging_times_end_time = service_call.data.get(
-                "preferred_charging_times_end_time", None
-            )
+            preferred_charging_times_enabled = service_call.data.get("preferred_charging_times_enabled", None)
+            preferred_charging_times_start_time = service_call.data.get("preferred_charging_times_start_time", None)
+            preferred_charging_times_end_time = service_call.data.get("preferred_charging_times_end_time", None)
 
             if vehicle_series == "Legacy":
                 # Check if timer is supported
                 if not vehicle.is_departure_timer_supported(timer_id):
-                    raise HomeAssistantError(
-                        f"Timer {timer_id} is not supported for this vehicle"
-                    )
+                    raise HomeAssistantError(f"Timer {timer_id} is not supported for this vehicle")
 
                 timer_attributes = vehicle.timer_attributes(timer_id)
                 timer_raw = vehicle.departure_timer(timer_id)
                 # Determine timer type from existing configuration
                 is_ev_timer = timer_attributes.get("profile_id") is not None
                 is_departure_timer = (
-                    "charging" in timer_raw
-                    or "climatisation" in timer_raw
-                    or "preferredChargingTimes" in timer_raw
+                    "charging" in timer_raw or "climatisation" in timer_raw or "preferredChargingTimes" in timer_raw
                 )
                 is_aux_timer = not is_ev_timer and not is_departure_timer
 
@@ -218,27 +200,16 @@ class SchedulerService:
                         # Convert to UTC using dt_util (non-blocking)
                         utc_dt = dt_util.as_utc(dt)
 
-                        payload["singleTimer"] = {
-                            "startDateTime": utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                        }
+                        payload["singleTimer"] = {"startDateTime": utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
-                    _LOGGER.debug("EV Departure Timer payload: %s", payload)
                     _LOGGER.debug("Updating EV Departure Timer %s", timer_id)
                     if is_departure_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is a Departure timer."
-                        )
+                        raise HomeAssistantError(f"Timer {timer_id} is a Departure timer.")
                     if is_aux_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is an Auxiliary/AC timer."
-                        )
-                    result = await vehicle.update_departure_timer(
-                        timer_id=timer_id, spin=spin, timer_data=payload
-                    )
+                        raise HomeAssistantError(f"Timer {timer_id} is an Auxiliary/AC timer.")
+                    result = await vehicle.update_departure_timer(timer_id=timer_id, spin=spin, timer_data=payload)
                     if result is False:
-                        raise HomeAssistantError(
-                            f"Failed to update EV departure timer {timer_id}"
-                        )
+                        raise HomeAssistantError(f"Failed to update EV departure timer {timer_id}")
                     await coordinator.async_request_refresh()
 
                 elif is_departure_timer:
@@ -247,9 +218,7 @@ class SchedulerService:
                         "id": timer_id,
                         "enabled": enabled if enabled is not None else True,
                         "charging": charging if charging is not None else False,
-                        "climatisation": climatisation
-                        if climatisation is not None
-                        else True,
+                        "climatisation": climatisation if climatisation is not None else True,
                     }
 
                     # Handle recurring timer
@@ -298,47 +267,38 @@ class SchedulerService:
                             dt = dt.replace(tzinfo=local_tz)
 
                         # Keep as local time - no UTC conversion
-                        payload["singleTimer"] = {
-                            "departureDateTimeLocal": dt.strftime("%Y-%m-%dT%H:%M:%S")
-                        }
+                        payload["singleTimer"] = {"departureDateTimeLocal": dt.strftime("%Y-%m-%dT%H:%M:%S")}
 
                     # Build preferredChargingTimes (always included)
                     payload["preferredChargingTimes"] = [
                         {
                             "id": 1,
-                            "enabled": preferred_charging_times_enabled
-                            if preferred_charging_times_enabled is not None
-                            else False,
-                            "startTimeLocal": preferred_charging_times_start_time.strftime(
-                                "%H:%M"
-                            )
-                            if preferred_charging_times_start_time
-                            else "00:00",
-                            "endTimeLocal": preferred_charging_times_end_time.strftime(
-                                "%H:%M"
-                            )
-                            if preferred_charging_times_end_time
-                            else "00:00",
+                            "enabled": (
+                                preferred_charging_times_enabled
+                                if preferred_charging_times_enabled is not None
+                                else False
+                            ),
+                            "startTimeLocal": (
+                                preferred_charging_times_start_time.strftime("%H:%M")
+                                if preferred_charging_times_start_time
+                                else "00:00"
+                            ),
+                            "endTimeLocal": (
+                                preferred_charging_times_end_time.strftime("%H:%M")
+                                if preferred_charging_times_end_time
+                                else "00:00"
+                            ),
                         }
                     ]
 
-                    _LOGGER.debug("Departure Timer payload: %s", payload)
                     _LOGGER.debug("Updating Departure Timer %s", timer_id)
                     if is_ev_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is an EV Departure timer."
-                        )
+                        raise HomeAssistantError(f"Timer {timer_id} is an EV Departure timer.")
                     if is_aux_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is an Auxiliary/AC timer."
-                        )
-                    result = await vehicle.update_departure_timer(
-                        timer_id=timer_id, spin=spin, timer_data=payload
-                    )
+                        raise HomeAssistantError(f"Timer {timer_id} is an Auxiliary/AC timer.")
+                    result = await vehicle.update_departure_timer(timer_id=timer_id, spin=spin, timer_data=payload)
                     if result is False:
-                        raise HomeAssistantError(
-                            f"Failed to update departure timer {timer_id}"
-                        )
+                        raise HomeAssistantError(f"Failed to update departure timer {timer_id}")
                     await coordinator.async_request_refresh()
 
                 elif is_aux_timer:
@@ -378,9 +338,7 @@ class SchedulerService:
                             "Sunday": "sunday",
                         }
 
-                        recurring_on = {
-                            day: False for day in weekday_map_plural.values()
-                        }
+                        recurring_on = {day: False for day in weekday_map_plural.values()}
                         repetition_days = []
 
                         if weekdays:
@@ -417,23 +375,14 @@ class SchedulerService:
                             "targetDateTimeLocal": dt_str,
                         }
 
-                    _LOGGER.debug("Auxiliary Departure Timer payload: %s", payload)
                     _LOGGER.debug("Updating Auxiliary Departure Timer %s", timer_id)
                     if is_ev_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is an EV Departure timer (has profile_id)."
-                        )
+                        raise HomeAssistantError(f"Timer {timer_id} is an EV Departure timer (has profile_id).")
                     if is_departure_timer:
-                        raise HomeAssistantError(
-                            f"Timer {timer_id} is a Departure timer."
-                        )
-                    result = await vehicle.update_departure_timer(
-                        timer_id=timer_id, spin=spin, timer_data=payload
-                    )
+                        raise HomeAssistantError(f"Timer {timer_id} is a Departure timer.")
+                    result = await vehicle.update_departure_timer(timer_id=timer_id, spin=spin, timer_data=payload)
                     if result is False:
-                        raise HomeAssistantError(
-                            f"Failed to update auxiliary departure timer {timer_id}"
-                        )
+                        raise HomeAssistantError(f"Failed to update auxiliary departure timer {timer_id}")
                     await coordinator.async_request_refresh()
 
                 else:
@@ -442,19 +391,13 @@ class SchedulerService:
             elif vehicle_series == "ID. Series":
                 # Check if ac timer is supported
                 if not vehicle.is_ac_departure_timer_supported(timer_id):
-                    raise HomeAssistantError(
-                        f"Timer {timer_id} is not supported for this vehicle"
-                    )
+                    raise HomeAssistantError(f"Timer {timer_id} is not supported for this vehicle")
 
                 ac_timer_raw = vehicle.ac_departure_timer(timer_id)
 
                 # ID AC timer uses UTC times (startTime not startTimeLocal, startDateTime not startDateTimeLocal)
-                has_utc_recurring = (
-                    ac_timer_raw.get("recurringTimer", {}).get("startTime") is not None
-                )
-                has_utc_single = (
-                    ac_timer_raw.get("singleTimer", {}).get("startDateTime") is not None
-                )
+                has_utc_recurring = ac_timer_raw.get("recurringTimer", {}).get("startTime") is not None
+                has_utc_single = ac_timer_raw.get("singleTimer", {}).get("startDateTime") is not None
                 is_id_ac_timer = has_utc_recurring or has_utc_single
 
                 if is_id_ac_timer:
@@ -549,27 +492,18 @@ class SchedulerService:
                         # Convert to UTC (ID AC timers use UTC)
                         utc_dt = dt_util.as_utc(dt)
 
-                        payload["singleTimer"] = {
-                            "startDateTime": utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                        }
+                        payload["singleTimer"] = {"startDateTime": utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
-                    _LOGGER.debug("AC Departure Timer payload: %s", payload)
                     _LOGGER.debug("Updating AC Departure Timer %s", timer_id)
 
                     # Use set_ac_departure_timer for ID series (not update_departure_timer)
-                    result = await vehicle.update_ac_departure_timer(
-                        timer_id=timer_id, timer_data=payload
-                    )
+                    result = await vehicle.update_ac_departure_timer(timer_id=timer_id, timer_data=payload)
                     if result is False:
-                        raise HomeAssistantError(
-                            f"Failed to update AC departure timer {timer_id}"
-                        )
+                        raise HomeAssistantError(f"Failed to update AC departure timer {timer_id}")
                     await coordinator.async_request_refresh()
 
             else:
-                raise HomeAssistantError(
-                    f"Unsupported vehicle series: {vehicle_series}"
-                )
+                raise HomeAssistantError(f"Unsupported vehicle series: {vehicle_series}")
 
         except HomeAssistantError:
             raise
@@ -605,23 +539,15 @@ class SchedulerService:
         # EV Timer validation
         if is_ev_timer:
             if timer_type == "AC Departure Timer":
-                raise HomeAssistantError(
-                    "timer_type is not valid for EV Departure timer"
-                )
+                raise HomeAssistantError("timer_type is not valid for EV Departure timer")
 
             # EV timer cannot have departure timer fields
             if charging_profile is None:
-                raise HomeAssistantError(
-                    "charging_profile is required for EV Departure timer"
-                )
+                raise HomeAssistantError("charging_profile is required for EV Departure timer")
             if charging is not None:
-                raise HomeAssistantError(
-                    "charging parameter cannot be used with EV Departure timer"
-                )
+                raise HomeAssistantError("charging parameter cannot be used with EV Departure timer")
             if climatisation is not None:
-                raise HomeAssistantError(
-                    "climatisation parameter cannot be used with EV Departure timer"
-                )
+                raise HomeAssistantError("climatisation parameter cannot be used with EV Departure timer")
             if any(
                 [
                     preferred_charging_times_enabled,
@@ -629,22 +555,16 @@ class SchedulerService:
                     preferred_charging_times_end_time,
                 ]
             ):
-                raise HomeAssistantError(
-                    "preferred_charging_times cannot be used with EV Departure timer"
-                )
+                raise HomeAssistantError("preferred_charging_times cannot be used with EV Departure timer")
 
             # Frequency is required for EV timers
             if frequency not in ["recurring", "single"]:
-                raise HomeAssistantError(
-                    "EV Departure timer requires frequency parameter ('recurring' or 'single')"
-                )
+                raise HomeAssistantError("EV Departure timer requires frequency parameter ('recurring' or 'single')")
 
             # Check for correct parameters based on frequency
             if frequency == "recurring":
                 if departure_time is None:
-                    raise HomeAssistantError(
-                        "departure_time is required for recurring EV Departure timer"
-                    )
+                    raise HomeAssistantError("departure_time is required for recurring EV Departure timer")
                 if departure_datetime is not None:
                     raise HomeAssistantError(
                         "departure_datetime cannot be used with recurring timer (use departure_time)"
@@ -652,13 +572,9 @@ class SchedulerService:
                 # weekdays are optional for EV (defaults to all days)
             elif frequency == "single":
                 if departure_datetime is None:
-                    raise HomeAssistantError(
-                        "departure_datetime is required for single EV Departure timer"
-                    )
+                    raise HomeAssistantError("departure_datetime is required for single EV Departure timer")
                 if departure_time is not None:
-                    raise HomeAssistantError(
-                        "departure_time cannot be used with single timer (use departure_datetime)"
-                    )
+                    raise HomeAssistantError("departure_time cannot be used with single timer (use departure_datetime)")
 
         # Departure Timer validation
         elif is_departure_timer:
@@ -667,34 +583,22 @@ class SchedulerService:
 
             # Departure timer requires charging and climatisation parameters
             if charging is None:
-                raise HomeAssistantError(
-                    "charging parameter is required for departure timer"
-                )
+                raise HomeAssistantError("charging parameter is required for departure timer")
             if climatisation is None:
-                raise HomeAssistantError(
-                    "climatisation parameter is required for departure timer"
-                )
+                raise HomeAssistantError("climatisation parameter is required for departure timer")
 
             # Departure timer requires all preferred_charging_times parameters
             if preferred_charging_times_enabled is None:
-                raise HomeAssistantError(
-                    "preferred_charging_times_enabled is required for departure timer"
-                )
+                raise HomeAssistantError("preferred_charging_times_enabled is required for departure timer")
             if preferred_charging_times_start_time is None:
-                raise HomeAssistantError(
-                    "preferred_charging_times_start_time is required for departure timer"
-                )
+                raise HomeAssistantError("preferred_charging_times_start_time is required for departure timer")
             if preferred_charging_times_end_time is None:
-                raise HomeAssistantError(
-                    "preferred_charging_times_end_time is required for departure timer"
-                )
+                raise HomeAssistantError("preferred_charging_times_end_time is required for departure timer")
 
             # Check for mixed parameters
             if frequency == "recurring":
                 if departure_time is None:
-                    raise HomeAssistantError(
-                        "departure_time is required for recurring departure timer"
-                    )
+                    raise HomeAssistantError("departure_time is required for recurring departure timer")
                 if departure_datetime is not None:
                     raise HomeAssistantError(
                         "departure_datetime cannot be used with recurring timer (use departure_time)"
@@ -706,13 +610,9 @@ class SchedulerService:
                     )
             elif frequency == "single":
                 if departure_datetime is None:
-                    raise HomeAssistantError(
-                        "departure_datetime is required for single departure timer"
-                    )
+                    raise HomeAssistantError("departure_datetime is required for single departure timer")
                 if departure_time is not None:
-                    raise HomeAssistantError(
-                        "departure_time cannot be used with single timer (use departure_datetime)"
-                    )
+                    raise HomeAssistantError("departure_time cannot be used with single timer (use departure_datetime)")
             else:
                 # No frequency specified - must have departure_datetime for single timer
                 if departure_datetime is None and departure_time is None:
@@ -720,9 +620,7 @@ class SchedulerService:
                         "Either departure_time (recurring) or departure_datetime (single) is required"
                     )
                 if departure_datetime is not None and departure_time is not None:
-                    raise HomeAssistantError(
-                        "Cannot specify both departure_time and departure_datetime"
-                    )
+                    raise HomeAssistantError("Cannot specify both departure_time and departure_datetime")
                 # If departure_time without frequency, require weekdays
                 if departure_time is not None and (not weekdays or len(weekdays) == 0):
                     raise HomeAssistantError(
@@ -736,18 +634,12 @@ class SchedulerService:
 
             # Auxiliary timer cannot have EV timer fields
             if charging_profile is not None:
-                raise HomeAssistantError(
-                    "charging_profile cannot be used with auxiliary timer"
-                )
+                raise HomeAssistantError("charging_profile cannot be used with auxiliary timer")
             # Auxiliary timer cannot have departure timer fields
             if charging is not None:
-                raise HomeAssistantError(
-                    "charging parameter cannot be used with auxiliary timer"
-                )
+                raise HomeAssistantError("charging parameter cannot be used with auxiliary timer")
             if climatisation is not None:
-                raise HomeAssistantError(
-                    "climatisation parameter cannot be used with auxiliary timer"
-                )
+                raise HomeAssistantError("climatisation parameter cannot be used with auxiliary timer")
             if any(
                 [
                     preferred_charging_times_enabled,
@@ -755,16 +647,12 @@ class SchedulerService:
                     preferred_charging_times_end_time,
                 ]
             ):
-                raise HomeAssistantError(
-                    "preferred_charging_times cannot be used with auxiliary timer"
-                )
+                raise HomeAssistantError("preferred_charging_times cannot be used with auxiliary timer")
 
             # Check for correct parameters based on frequency
             if frequency == "recurring":
                 if departure_time is None:
-                    raise HomeAssistantError(
-                        "departure_time is required for recurring auxiliary timer"
-                    )
+                    raise HomeAssistantError("departure_time is required for recurring auxiliary timer")
                 if departure_datetime is not None:
                     raise HomeAssistantError(
                         "departure_datetime cannot be used with recurring timer (use departure_time)"
@@ -772,35 +660,23 @@ class SchedulerService:
                 # weekdays are optional for auxiliary (defaults to all days)
             elif frequency == "single":
                 if departure_datetime is None:
-                    raise HomeAssistantError(
-                        "departure_datetime is required for single auxiliary timer"
-                    )
+                    raise HomeAssistantError("departure_datetime is required for single auxiliary timer")
                 if departure_time is not None:
-                    raise HomeAssistantError(
-                        "departure_time cannot be used with single timer (use departure_datetime)"
-                    )
+                    raise HomeAssistantError("departure_time cannot be used with single timer (use departure_datetime)")
 
         # ID AC Timer validation (ID series)
         elif is_id_ac_timer:
             if timer_type == "Departure Timer":
-                raise HomeAssistantError(
-                    "timer_type is not valid for ID. Series AC departure timer"
-                )
+                raise HomeAssistantError("timer_type is not valid for ID. Series AC departure timer")
 
             # ID AC timer cannot have EV timer fields
             if charging_profile is not None:
-                raise HomeAssistantError(
-                    "charging_profile cannot be used with ID AC timer"
-                )
+                raise HomeAssistantError("charging_profile cannot be used with ID AC timer")
             # ID AC timer cannot have departure timer fields
             if charging is not None:
-                raise HomeAssistantError(
-                    "charging parameter cannot be used with ID AC timer"
-                )
+                raise HomeAssistantError("charging parameter cannot be used with ID AC timer")
             if climatisation is not None:
-                raise HomeAssistantError(
-                    "climatisation parameter cannot be used with ID AC timer"
-                )
+                raise HomeAssistantError("climatisation parameter cannot be used with ID AC timer")
             if any(
                 [
                     preferred_charging_times_enabled,
@@ -808,16 +684,12 @@ class SchedulerService:
                     preferred_charging_times_end_time,
                 ]
             ):
-                raise HomeAssistantError(
-                    "preferred_charging_times cannot be used with ID AC timer"
-                )
+                raise HomeAssistantError("preferred_charging_times cannot be used with ID AC timer")
 
             # Check for correct parameters based on frequency
             if frequency == "recurring":
                 if departure_time is None:
-                    raise HomeAssistantError(
-                        "departure_time is required for recurring ID AC timer"
-                    )
+                    raise HomeAssistantError("departure_time is required for recurring ID AC timer")
                 if departure_datetime is not None:
                     raise HomeAssistantError(
                         "departure_datetime cannot be used with recurring timer (use departure_time)"
@@ -825,17 +697,11 @@ class SchedulerService:
             # weekdays are optional for ID AC (defaults to all days)
             elif frequency == "single":
                 if departure_datetime is None:
-                    raise HomeAssistantError(
-                        "departure_datetime is required for single ID AC timer"
-                    )
+                    raise HomeAssistantError("departure_datetime is required for single ID AC timer")
                 if departure_time is not None:
-                    raise HomeAssistantError(
-                        "departure_time cannot be used with single timer (use departure_datetime)"
-                    )
+                    raise HomeAssistantError("departure_time cannot be used with single timer (use departure_datetime)")
             else:
                 # frequency is required for ID AC timers
-                raise HomeAssistantError(
-                    "ID AC timer requires frequency parameter ('recurring' or 'single')"
-                )
+                raise HomeAssistantError("ID AC timer requires frequency parameter ('recurring' or 'single')")
         else:
             raise HomeAssistantError("Unable to determine timer type")
