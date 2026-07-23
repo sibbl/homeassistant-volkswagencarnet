@@ -134,7 +134,9 @@ class CariadBffClient:
     @property
     def logged_in(self) -> bool:
         """Return whether reusable authorization is available."""
-        return bool(self._tokens.get("access_token") or self._tokens.get("refresh_token"))
+        return bool(
+            self._tokens.get("access_token") or self._tokens.get("refresh_token")
+        )
 
     async def _notify_tokens(self) -> None:
         if self._token_callback is not None:
@@ -154,7 +156,9 @@ class CariadBffClient:
             ) as response:
                 payload = await self._json(response)
                 if response.status >= 400:
-                    raise VolkswagenAuthError(f"OIDC discovery failed (HTTP {response.status})")
+                    raise VolkswagenAuthError(
+                        f"OIDC discovery failed (HTTP {response.status})"
+                    )
         except ClientError:
             raise VolkswagenNetworkError("Could not reach Volkswagen login") from None
         self._discovery = payload if isinstance(payload, dict) else {}
@@ -185,7 +189,9 @@ class CariadBffClient:
         parsed = urlparse(callback_url.strip())
         query = parse_qs(parsed.query or parsed.fragment)
         if parsed.scheme != "weconnect":
-            raise VolkswagenAuthError("Paste the complete weconnect://authenticated callback URL")
+            raise VolkswagenAuthError(
+                "Paste the complete weconnect://authenticated callback URL"
+            )
         if query.get("state", [None])[0] != expected_state:
             raise VolkswagenAuthError("Authorization state did not match; start again")
         if "error" in query:
@@ -193,6 +199,21 @@ class CariadBffClient:
         code = query.get("code", [None])[0]
         if not code:
             raise VolkswagenAuthError("The callback URL contains no authorization code")
+
+        # IdentityKit wraps the one-time OAuth code in a signed JWT callback value.
+        # The token endpoint expects the inner opaque `code` claim, not the JWT.
+        try:
+            parts = code.split(".")
+            if len(parts) == 3:
+                payload_part = parts[1] + "=" * (-len(parts[1]) % 4)
+                payload = json.loads(base64.urlsafe_b64decode(payload_part))
+                inner_code = payload.get("code")
+                if payload.get("jtt") == "authorization_code" and isinstance(
+                    inner_code, str
+                ):
+                    return inner_code
+        except (ValueError, TypeError, json.JSONDecodeError):
+            pass
         return code
 
     async def exchange_code(self, code: str) -> dict[str, Any]:
@@ -209,7 +230,10 @@ class CariadBffClient:
     async def refresh(self, rejected_access_token: str | None = None) -> dict[str, Any]:
         """Serialize refreshes so concurrent requests reuse one result."""
         async with self._refresh_lock:
-            if rejected_access_token is not None and self._tokens.get("access_token") != rejected_access_token:
+            if (
+                rejected_access_token is not None
+                and self._tokens.get("access_token") != rejected_access_token
+            ):
                 return self.tokens
             expires_at = self._tokens.get("expires_at")
             if (
@@ -243,7 +267,9 @@ class CariadBffClient:
                 payload = await self._json(response)
                 self._raise_attestation(response, payload)
                 if response.status >= 400:
-                    raise VolkswagenAuthError(f"Volkswagen token exchange failed (HTTP {response.status})")
+                    raise VolkswagenAuthError(
+                        f"Volkswagen token exchange failed (HTTP {response.status})"
+                    )
         except ClientError:
             raise VolkswagenNetworkError("Could not reach Volkswagen login") from None
 
@@ -254,7 +280,8 @@ class CariadBffClient:
         expiry = (
             datetime.now(UTC).timestamp() + float(expires_in)
             if expires_in is not None
-            else _jwt_exp(payload.get("access_token")) or _jwt_exp(payload.get("id_token"))
+            else _jwt_exp(payload.get("access_token"))
+            or _jwt_exp(payload.get("id_token"))
         )
         if expiry is not None:
             merged["expires_at"] = expiry
@@ -319,17 +346,25 @@ class CariadBffClient:
                         )
                     if response.status == 403:
                         if self._looks_like_spin(payload):
-                            raise VolkswagenSpinError("Volkswagen rejected or requires the configured S-PIN")
+                            raise VolkswagenSpinError(
+                                "Volkswagen rejected or requires the configured S-PIN"
+                            )
                         raise VolkswagenAuthError(
                             "Volkswagen denied this operation; check account consent and vehicle role"
                         )
                     if response.status == 404:
-                        raise VolkswagenUnsupportedError("This vehicle does not support the requested operation")
+                        raise VolkswagenUnsupportedError(
+                            "This vehicle does not support the requested operation"
+                        )
                     if response.status == 409:
-                        raise VolkswagenInProgressError("A Volkswagen request is already in progress")
+                        raise VolkswagenInProgressError(
+                            "A Volkswagen request is already in progress"
+                        )
                     if response.status == 429:
                         retry_after = self._retry_after(response)
-                        self._rate_limited_until = asyncio.get_running_loop().time() + retry_after
+                        self._rate_limited_until = (
+                            asyncio.get_running_loop().time() + retry_after
+                        )
                         raise VolkswagenRateLimitError(retry_after)
                     if response.status >= 500 and is_read and attempt + 1 < attempts:
                         await asyncio.sleep(0.5 * 2**attempt)
@@ -346,7 +381,9 @@ class CariadBffClient:
                 if is_read and attempt + 1 < attempts:
                     await asyncio.sleep(0.5 * 2**attempt)
                     continue
-                raise VolkswagenNetworkError("Could not reach the Volkswagen service") from None
+                raise VolkswagenNetworkError(
+                    "Could not reach the Volkswagen service"
+                ) from None
         raise VolkswagenNetworkError("Could not reach the Volkswagen service")
 
     async def garage(self) -> list[dict[str, Any]]:
@@ -362,7 +399,9 @@ class CariadBffClient:
     async def status(self, vin: str) -> dict[str, Any]:
         """Return selective status with fallback to the generic status endpoint."""
         try:
-            payload = await self.request("GET", f"vehicles/{vin}/selectivestatus?jobs=all")
+            payload = await self.request(
+                "GET", f"vehicles/{vin}/selectivestatus?jobs=all"
+            )
         except VolkswagenUnsupportedError:
             payload = await self.request("GET", f"vehicles/{vin}/status")
         return payload if isinstance(payload, dict) else {}
@@ -375,7 +414,9 @@ class CariadBffClient:
             return None
         return payload if isinstance(payload, dict) else None
 
-    async def command(self, vin: str, path: str, *, method: str = "POST", data: Any = None) -> str | None:
+    async def command(
+        self, vin: str, path: str, *, method: str = "POST", data: Any = None
+    ) -> str | None:
         """Submit a write once and return its asynchronous request identifier."""
         payload = await self.request(
             method,
@@ -384,7 +425,11 @@ class CariadBffClient:
             read=False,
         )
         if isinstance(payload, dict):
-            return payload.get("requestID") or payload.get("requestId") or payload.get("id")
+            return (
+                payload.get("requestID")
+                or payload.get("requestId")
+                or payload.get("id")
+            )
         return None
 
     @staticmethod
@@ -399,7 +444,9 @@ class CariadBffClient:
     @staticmethod
     def _raise_attestation(response: ClientResponse, payload: Any) -> None:
         assertion = response.headers.get("x-assertion-error")
-        if assertion or (isinstance(payload, dict) and "attest" in json.dumps(payload).lower()):
+        if assertion or (
+            isinstance(payload, dict) and "attest" in json.dumps(payload).lower()
+        ):
             raise VolkswagenAttestationError(
                 "Volkswagen requires app attestation for this account/request. "
                 "Home Assistant cannot emulate Android Play Integrity; use the official app "
