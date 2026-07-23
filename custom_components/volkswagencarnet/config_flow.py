@@ -118,11 +118,14 @@ class VolkswagenCarnetConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     spin=self._init_info.get(CONF_SPIN, ""),
                 )
                 await self._connection.update()
-            except VolkswagenAttestationError:
+            except VolkswagenAttestationError as err:
+                _LOGGER.warning("Volkswagen authorization requires attestation: %s", err)
                 errors["base"] = "attestation_required"
-            except VolkswagenAuthError:
+            except VolkswagenAuthError as err:
+                _LOGGER.warning("Volkswagen authorization failed: %s", err)
                 errors["base"] = "invalid_auth"
-            except VolkswagenError:
+            except VolkswagenError as err:
+                _LOGGER.warning("Volkswagen connection failed during authorization: %s", err)
                 errors["base"] = "cannot_connect"
             else:
                 self._init_info["CONF_VEHICLES"] = {
